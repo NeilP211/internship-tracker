@@ -27,7 +27,9 @@ concurrency:
 
 jobs:
   poll-and-publish:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04 in late 2026, which Playwright 1.59
+    # cannot install Firefox on.
+    runs-on: ubuntu-24.04
     # Must exceed the worst case poll-once.ts is designed to survive: setup
     # (~8 min cold) + 25 min cycle watchdog + 30 + 30 min revalidation
     # watchdogs + export/build/deploy (~10 min). A killed job skips the
