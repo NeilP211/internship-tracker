@@ -70,9 +70,17 @@ jobs:
       - run: npm ci --no-audit --no-fund
 
       - name: Restore database from data branch
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
+          # pg_restore and pg_dump run inside the service container so the
+          # client always matches the server's major version. The runner's own
+          # client moved past 16, and a newer pg_restore sends
+          # "SET transaction_timeout" that Postgres 16 rejects, which failed
+          # every run from Nov 2026 on.
           if [ -f .data-branch/db.dump ]; then
-            pg_restore --no-owner --no-privileges -d "$DATABASE_URL" .data-branch/db.dump
+            docker cp .data-branch/db.dump "$PG_CONTAINER":/tmp/db.dump
+            docker exec "$PG_CONTAINER" pg_restore --no-owner --no-privileges -U postgres -d tracker /tmp/db.dump
           else
             for f in migrations/*.sql; do psql "$DATABASE_URL" -f "$f"; done
           fi
@@ -115,8 +123,11 @@ jobs:
         run: npx tsx scripts/export-static.ts
 
       - name: Save state back to data branch
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          pg_dump -Fc --no-owner "$DATABASE_URL" > .data-branch/db.dump
+          docker exec "$PG_CONTAINER" pg_dump -Fc --no-owner -U postgres tracker > .data-branch/db.dump
+          [ -s .data-branch/db.dump ] || { echo "empty dump, refusing to overwrite state"; exit 1; }
           mkdir -p .data-branch/sidecars
           # The data branch is public. Never carry files that can hold
           # personal contact info or session cookies (they should not exist
