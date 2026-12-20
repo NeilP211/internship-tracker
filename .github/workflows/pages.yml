@@ -159,4 +159,17 @@ jobs:
         with:
           path: out
 
-      - uses: actions/deploy-pages@v4
+      # deploy-pages looks the artifact up once, right after the upload, and
+      # the artifact list can lag behind it: run 50299714190 found 0
+      # artifacts 0.3 s after the upload finished and failed the deploy.
+      # Retry once after a pause.
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Wait before retrying the deploy
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+
+      - if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
