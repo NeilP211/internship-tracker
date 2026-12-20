@@ -111,7 +111,15 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-firefox-${{ hashFiles('package-lock.json') }}
 
-      - run: npx playwright install --with-deps firefox
+      # --with-deps runs apt, and a stalled apt mirror once hung this step
+      # until the 115 min job timeout killed the run (42074756230). In CI,
+      # Firefox only backs the Workday CSRF batch and YC's first attempt,
+      # which skip or fall back to plain HTTP when the launch fails, so a
+      # slow or broken install should not cost the whole run.
+      - name: Install Playwright Firefox
+        run: npx playwright install --with-deps firefox
+        timeout-minutes: 10
+        continue-on-error: true
 
       - name: Python venv for JobSpy
         run: |
