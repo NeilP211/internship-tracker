@@ -6,8 +6,9 @@ import { applyHardFilters } from './filter';
 import { isExpiredSeasonTitle, parseSeason } from '../lib/seasons';
 import { scoreInternship } from '../lib/scorer';
 import { deduplicateAndStore, archiveStalePostings, getInternships, patchInternship, _deleteInternshipForTest } from '../lib/store';
-import type { Internship } from '../lib/types';
-import { extractInternFacets } from '../poller/pollers/ats';
+import type { Internship, ATSTarget } from '../lib/types';
+import axios from 'axios';
+import { extractInternFacets, pollWorkday } from '../poller/pollers/ats';
 import { parseRows } from '../poller/pollers/github';
 import { extractInterns } from '../poller/pollers/yc-waas';
 import { discoverATSTarget } from '../lib/utils/ats-discovery';
@@ -574,6 +575,45 @@ test('extractInternFacets handles missing/empty response gracefully', () => {
   assert.deepStrictEqual(extractInternFacets({ facets: [] }), {});
   assert.deepStrictEqual(extractInternFacets({ facets: [{ facetParameter: 'jobFamilyGroup' }] }), {});
 });
+
+// WHY: Workday's CXS /jobs endpoint answers HTTP 400 to any limit above 20.
+// The facet-filtered query asked for 100, so every tenant with a discovered
+// intern facet (about half the Workday targets) failed every cycle.
+async function runWorkdayPagingTests(): Promise<void> {
+  console.log('\n── Workday paging tests ──────────────────────────────────');
+
+  await testAsync('pollWorkday pages facet-filtered results 20 at a time', async () => {
+    const postings = Array.from({ length: 45 }, (_, n) => ({
+      title: `Software Engineer Intern ${n}`,
+      externalPath: `/job/Austin/Software-Engineer-Intern_${n}`,
+      locationsText: 'Austin, TX',
+    }));
+    const limits: number[] = [];
+    const realPost = axios.post;
+    const realGet = axios.get;
+    // Stand-in for the CXS API: rejects limit > 20 the way Workday does.
+    (axios as any).post = async (_url: string, body: { limit: number; offset: number }) => {
+      limits.push(body.limit);
+      if (body.limit > 20) {
+        throw Object.assign(new Error('Request failed with status code 400'), { response: { status: 400 } });
+      }
+      return { data: { total: postings.length, jobPostings: postings.slice(body.offset, body.offset + body.limit) } };
+    };
+    (axios as any).get = async () => ({ data: {} }); // description fetches
+    try {
+      const target: ATSTarget = {
+        ats: 'workday', slug: 'acme', name: 'Acme', board: 'Careers', wdInstance: 'wd1',
+        wdInternFacets: { workerSubType: ['intern-bucket'] },
+      };
+      const rows = await pollWorkday(target, '2026-12-19T00:00:00.000Z');
+      assert.strictEqual(rows.length, 45, 'every facet-filtered intern posting should come back');
+      assert.ok(limits.every((l) => l <= 20), `requested limits ${limits.join(',')} must all be <= 20`);
+    } finally {
+      (axios as any).post = realPost;
+      (axios as any).get = realGet;
+    }
+  });
+}
 
 // ==============================================================
 // 6. ATS targets config integrity
@@ -1652,6 +1692,7 @@ async function runWatchdogTests(): Promise<void> {
 
 (async () => {
   await runWatchdogTests();
+  await runWorkdayPagingTests();
   await runDedupTests();
   await runArchiveTests();
   await runApplicationTrackingTests();

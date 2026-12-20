@@ -176,7 +176,7 @@ export function extractInternFacets(response: WorkdayFacetsResponse): { [facetPa
   return result;
 }
 
-async function pollWorkday(
+export async function pollWorkday(
   target: ATSTarget,
   now: string,
   facetDiscoveries?: Map<string, { [k: string]: string[] }>,
@@ -199,8 +199,9 @@ async function pollWorkday(
 
   // Two query modes:
   //   Facet-filtered: server returns ONLY intern roles. Used when wdInternFacets
-  //     has been discovered and is non-empty. Bumped limit since results are
-  //     guaranteed intern-only (rare to have >100).
+  //     has been discovered and is non-empty. Reads up to 100 results since
+  //     they are guaranteed intern-only (rare to have >100), paged 20 at a
+  //     time because the CXS endpoint answers HTTP 400 to any larger limit.
   //   SearchText:    server returns up to 20 jobs whose title/desc mentions
   //     "intern" — mostly false positives (senior eng JDs mentioning interns).
   //     Used as fallback for tenants whose facets don't include an intern bucket.
@@ -219,12 +220,17 @@ async function pollWorkday(
   }
   const hasInternFacets = facets && Object.keys(facets).length > 0;
 
-  const body = hasInternFacets
-    ? { appliedFacets: facets, limit: 100, offset: 0, searchText: '' }
-    : { appliedFacets: {}, limit: 20, offset: 0, searchText: 'intern' };
-
-  const { data } = await axios.post(url, body, { timeout: REQUEST_TIMEOUT, headers: wdHeaders });
-  const postings: any[] = data.jobPostings || [];
+  const maxResults = hasInternFacets ? 100 : 20;
+  const postings: any[] = [];
+  for (let offset = 0; offset < maxResults; offset += 20) {
+    const body = hasInternFacets
+      ? { appliedFacets: facets, limit: 20, offset, searchText: '' }
+      : { appliedFacets: {}, limit: 20, offset, searchText: 'intern' };
+    const { data } = await axios.post(url, body, { timeout: REQUEST_TIMEOUT, headers: wdHeaders });
+    const page: any[] = data.jobPostings || [];
+    postings.push(...page);
+    if (page.length < 20) break;
+  }
   const company = target.name || target.slug;
   const interns = postings.filter((j) => isInternTitle(j.title || ''));
 
