@@ -9,6 +9,7 @@ import { deduplicateAndStore, archiveStalePostings, getInternships, patchInterns
 import type { Internship } from '../lib/types';
 import { extractInternFacets } from '../poller/pollers/ats';
 import { parseRows } from '../poller/pollers/github';
+import { extractInterns } from '../poller/pollers/yc-waas';
 import { discoverATSTarget } from '../lib/utils/ats-discovery';
 import { extractJobIdFromLink } from '../lib/ats-registry';
 import { smartTrimDescription, HANDSHAKE_PROMO_BANNER_SOURCE } from './utils/description-trim';
@@ -1540,6 +1541,23 @@ test('parseRows: skips the header row and multi-location continuation (↳) rows
 <tr><td>Company</td><td>Role</td><td>Location</td><td>Application</td></tr>
 <tr><td><strong><a href="https://x">↳</a></strong></td><td>Extra Loc Intern</td><td>Austin, TX</td><td><a href="https://boards.greenhouse.io/acme/jobs/1">Apply</a></td></tr>`;
   assert.strictEqual(parseRows(html).length, 0, 'header + ↳ continuation rows must be dropped');
+});
+
+console.log('\n── YC WaaS parser tests ──────────────────────────────────');
+
+test('extractInterns: keeps jobType "Internship" (current YC value) and "Intern" (older value)', () => {
+  // YC's role pages now label interns "Internship" (and full-time roles
+  // "Full-time"). Matching only "intern" made the poller return 0 every cycle.
+  const attr = JSON.stringify({ props: { jobs: [
+    { id: 1, title: 'Software Engineer Intern', jobType: 'Internship', location: 'San Francisco, CA', companyName: 'Acme' },
+    { id: 2, title: 'ML Intern', jobType: 'Intern', location: 'Remote', companyName: 'Beta' },
+    { id: 3, title: 'Founding Engineer', jobType: 'Full-time', location: 'New York, NY', companyName: 'Gamma' },
+  ] } });
+  const rows = extractInterns(attr, '2026-12-19T00:00:00.000Z');
+  assert.deepStrictEqual(
+    rows.map((r) => r.link),
+    ['https://www.workatastartup.com/jobs/1', 'https://www.workatastartup.com/jobs/2'],
+  );
 });
 
 console.log('\n── Season expiry tests ───────────────────────────────────');

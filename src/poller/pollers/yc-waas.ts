@@ -45,7 +45,12 @@ function buildSeedDescription(j: RawJob): string | undefined {
   return parts.length ? parts.join('. ') : undefined;
 }
 
-function extractInterns(rawHtmlAttr: string, now: string): Partial<Internship>[] {
+// Lowercased jobType values that mean an internship. YC used "Intern" until
+// about September 2026 and "Internship" since; matching only the old value
+// silently dropped every intern role.
+const INTERN_JOB_TYPES = new Set(['intern', 'internship']);
+
+export function extractInterns(rawHtmlAttr: string, now: string): Partial<Internship>[] {
   const decoded = rawHtmlAttr
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -55,7 +60,7 @@ function extractInterns(rawHtmlAttr: string, now: string): Partial<Internship>[]
   try { data = JSON.parse(decoded); } catch { return []; }
   const jobs: RawJob[] = data?.props?.jobs || [];
   return jobs
-    .filter((j) => (j.jobType || '').toLowerCase() === 'intern')
+    .filter((j) => INTERN_JOB_TYPES.has((j.jobType || '').toLowerCase()))
     .map((j) => buildInternshipRow({
       title: j.title,
       company: j.companyName,
@@ -112,7 +117,8 @@ async function enrichDescription(
 interface RawJob {
   id: number;
   title: string;
-  // YC's actual values are capitalized: 'Intern' | 'Fulltime' | 'Parttime' | 'Contract'.
+  // YC's actual values are capitalized: 'Internship' | 'Full-time' | ... (older
+  // pages used 'Intern' | 'Fulltime' | 'Parttime' | 'Contract'; see INTERN_JOB_TYPES).
   // Compare case-insensitively below — lowercased typedef in earlier code was wrong
   // and silently filtered every intern out.
   jobType: string;
