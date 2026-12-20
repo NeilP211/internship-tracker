@@ -61,7 +61,7 @@ Note: `npm install` arms a pre-push git hook that runs the full test suite; bypa
 `.github/workflows/pages.yml` runs every 3 hours (and on push to main):
 
 1. Restores the Postgres state from the single-commit `data` branch (`db.dump` + runtime sidecar JSONs) into a `postgres:16` service container.
-2. Runs one full poll cycle (`scripts/poll-once.ts`). The 03:23 UTC run also does the daily dead-link revalidation sweep.
+2. Runs one full poll cycle (`scripts/poll-once.ts`). Once a day (the first run at least 20 hours after the last sweep) it also does the dead-link revalidation sweep.
 3. Exports the API responses as static JSON (`scripts/export-static.ts` writes `public/data/*.json`).
 4. Force-pushes the refreshed dump back to `data` (kept at one commit so the branch never accretes history).
 5. Builds the static bundle (`scripts/build-static.sh`: `next build` with `output: "export"` and basePath `/internship-tracker`, with `src/app/api/` stashed aside during the build) and deploys it to Pages.
