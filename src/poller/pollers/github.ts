@@ -105,9 +105,20 @@ export function parseRows(html: string): { company: string; title: string; locat
   // Match all <tr> blocks
   const trRegex = /<tr>([\s\S]*?)<\/tr>/g;
   let trMatch: RegExpExecArray | null;
+  // Index of the Application cell, re-read from each table's header row: the
+  // off-season README puts a Terms column before it (Company | Role |
+  // Location | Terms | Application | Age).
+  let applyIdx = 3;
 
   while ((trMatch = trRegex.exec(html)) !== null) {
     const rowHtml = trMatch[1];
+
+    const headers = [...rowHtml.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => stripHtml(m[1]).toLowerCase());
+    if (headers.length > 0) {
+      const idx = headers.indexOf('application');
+      if (idx >= 0) applyIdx = idx;
+      continue;
+    }
 
     // Extract <td> cells
     const cells: string[] = [];
@@ -131,10 +142,12 @@ export function parseRows(html: string): { company: string; title: string; locat
     // The full list is preserved in multiLocation for the UI.
     const multiLoc = parseMultiLocation(locationRaw);
     const location = multiLoc?.locations[0] || stripHtml(locationRaw);
-    const link = extractHref(cells[3]);
+    const link = extractHref(cells[applyIdx] ?? '');
 
     if (company === '↳') continue; // continuation row for multi-location, skip
     if (!company || !title || company.toLowerCase() === 'company') continue;
+    // No apply link means the posting is closed (the cell holds 🔒 instead).
+    if (!link) continue;
 
     const row = { company, title, location, link };
     if (multiLoc) {

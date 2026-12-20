@@ -1584,6 +1584,51 @@ test('parseRows: skips the header row and multi-location continuation (↳) rows
   assert.strictEqual(parseRows(html).length, 0, 'header + ↳ continuation rows must be dropped');
 });
 
+test('parseRows: finds the Application column behind the off-season Terms column and drops closed rows', () => {
+  // README-Off-Season.md tables are Company | Role | Location | Terms |
+  // Application | Age. Reading cells[3] there took the Terms text as the
+  // apply cell, so every off-season row got an empty link and the closed
+  // marker (🔒) in the real Application cell was never seen.
+  const html = `
+<table>
+<thead>
+<tr>
+<th>Company</th>
+<th>Role</th>
+<th>Location</th>
+<th>Terms</th>
+<th>Application</th>
+<th>Age</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><a href="https://simplify.jobs/c/Acme">Acme</a></strong></td>
+<td>Software Engineer Intern</td>
+<td>Austin, TX</td>
+<td>Winter 2027</td>
+<td><div align="center"><a href="https://jobs.lever.co/acme/123?utm_source=Simplify"><img src="x.png" alt="Apply"></a></div></td>
+<td>2d</td>
+</tr>
+<tr>
+<td><strong><a href="https://simplify.jobs/c/Globex">Globex</a></strong></td>
+<td>Backend Engineer Intern</td>
+<td>Palo Alto, CA</td>
+<td>Winter 2027, Spring 2027</td>
+<td>🔒</td>
+<td>3mo</td>
+</tr>
+</tbody>
+</table>`;
+  const rows = parseRows(html);
+  assert.strictEqual(rows.length, 1, 'the closed (🔒) row must be dropped');
+  assert.strictEqual(rows[0].company, 'Acme');
+  assert.ok(
+    rows[0].link.startsWith('https://jobs.lever.co/acme/123'),
+    `expected the Lever apply link, got "${rows[0].link}"`,
+  );
+});
+
 console.log('\n── YC WaaS parser tests ──────────────────────────────────');
 
 test('extractInterns: keeps jobType "Internship" (current YC value) and "Intern" (older value)', () => {
