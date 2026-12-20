@@ -128,8 +128,13 @@ jobs:
 
       - name: Poll all sources once
         run: |
-          # The 03:23 UTC run also does the daily link-revalidation sweep.
-          if [ "$(date -u +%H)" = "03" ]; then export REVALIDATE=1; fi
+          # Daily link-revalidation sweep: run it when the last one is 20+
+          # hours old. It used to ride on the 03:23 UTC run, but GitHub
+          # delays and drops so many scheduled runs that few start in that
+          # hour, and the last sweep ran on Aug 22. Every sweep stamps
+          # last_checked_at on the rows it checks.
+          since=$(psql "$DATABASE_URL" -tAc "SELECT COALESCE(EXTRACT(EPOCH FROM now() - max(last_checked_at))::bigint, 999999999) FROM internships")
+          if [ "$since" -ge 72000 ]; then export REVALIDATE=1; fi
           npx tsx scripts/poll-once.ts
 
       - name: Export static JSON snapshots
