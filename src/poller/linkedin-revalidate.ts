@@ -127,6 +127,12 @@ export async function revalidateLinkedIn(opts: {
   timeoutMs?: number;
   /** Cap on rows to check this run (debug / one-off use). */
   limit?: number;
+  /**
+   * Stop starting new checks after this many ms. Rows already checked are
+   * still archived and recorded, so a caller with a hard deadline (the CI
+   * watchdog) keeps the progress instead of losing the whole pass.
+   */
+  budgetMs?: number;
   /** Force-check every active row, ignoring CHECK_TTL_DAYS. Use for full sweeps. */
   ignoreTtl?: boolean;
 } = {}): Promise<LinkedInRevalResult> {
@@ -175,12 +181,18 @@ export async function revalidateLinkedIn(opts: {
   let errorStreak = 0;
   let bailedEarly = false;
   const statusCounts: Record<string, number> = {};
+  const deadline = opts.budgetMs !== undefined ? Date.now() + opts.budgetMs : Infinity;
+  let outOfTime = false;
 
   await pool(targets, concurrency, async (t, workerIdx) => {
     // bailedEarly is shared across workers; once set, each worker drops its
     // remaining items on the next iteration (up to one trailing item processed
     // per worker, matching the prior behaviour).
     if (bailedEarly) return;
+    if (Date.now() >= deadline) {
+      outOfTime = true;
+      return;
+    }
 
     const { ok, html, status } = await fetchGuestApiHtml(t.jobId, timeoutMs);
     statusCounts[String(status)] = (statusCounts[String(status)] ?? 0) + 1;
@@ -217,6 +229,9 @@ export async function revalidateLinkedIn(opts: {
       await new Promise(r => setTimeout(r, 1200 + Math.floor(Math.random() * 800) + workerIdx * 50));
     }
   });
+  if (outOfTime) {
+    console.log('[linkedin-revalidate] Time budget spent; the remaining rows wait for the next run');
+  }
 
   if (!dryRun) {
     if (closedIds.length > 0) {

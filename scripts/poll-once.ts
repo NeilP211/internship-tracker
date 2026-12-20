@@ -30,7 +30,14 @@ async function main(): Promise<void> {
       console.error('[poll-once] Link revalidation threw:', err);
     }
     try {
-      await withTimeout(revalidateLinkedIn(), WATCHDOG_MS_REVALIDATE, 'linkedin revalidation');
+      // Stop starting LinkedIn checks well before the watchdog: the sweep
+      // saves its work only at the end, and a backlog of a few thousand
+      // rows takes far longer than the watchdog allows.
+      await withTimeout(
+        revalidateLinkedIn({ budgetMs: Math.floor(WATCHDOG_MS_REVALIDATE * 0.8) }),
+        WATCHDOG_MS_REVALIDATE,
+        'linkedin revalidation',
+      );
     } catch (err) {
       console.error('[poll-once] LinkedIn revalidation threw:', err);
     }

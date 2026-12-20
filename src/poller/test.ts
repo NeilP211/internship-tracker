@@ -25,6 +25,7 @@ import { enrichForStorage } from './utils/enrich';
 import { deriveCompany, deriveRoleAndComp, deriveLocation } from './pollers/handshake-parse';
 import { stripHtml } from './utils/html';
 import { withTimeout } from './utils/with-timeout';
+import { revalidateLinkedIn } from './linkedin-revalidate';
 
 let passed = 0;
 let total = 0;
@@ -1686,6 +1687,46 @@ async function runWatchdogTests(): Promise<void> {
   });
 }
 
+// WHY: the sweep archives closed postings and records its checks only after
+// the whole pass. In CI it runs under a 30 min watchdog, and a backlog of a
+// few thousand LinkedIn rows (at ~2.5s each) cannot finish in time, so every
+// pass was thrown away. A time budget lets it stop early and keep its work.
+async function runLinkedInBudgetTests(): Promise<void> {
+  console.log('\n── LinkedIn revalidation budget tests ────────────────────');
+
+  await testAsync('revalidateLinkedIn stops starting checks once its time budget is spent', async () => {
+    const stamp = Date.now();
+    const now = new Date().toISOString();
+    const rows: Internship[] = [1, 2, 3].map((n) => ({
+      id: `test-li-budget-${stamp}-${n}`,
+      title: 'Software Engineer Intern',
+      company: `BudgetCo${stamp}${n}`,
+      location: 'Remote',
+      link: `https://www.linkedin.com/jobs/view/${stamp}${n}`,
+      source: 'Linkedin',
+      postedAt: now,
+      seenAt: now,
+      score: 50,
+      scoreLabel: 'C',
+      matchedKeywords: [],
+      isNew: false,
+      applied: false,
+    }));
+    await deduplicateAndStore(rows);
+    const realFetch = globalThis.fetch;
+    // Never reach LinkedIn from tests: every posting reads as still open.
+    globalThis.fetch = (async () => new Response('<html>open</html>', { status: 200 })) as typeof fetch;
+    try {
+      const r = await revalidateLinkedIn({ dryRun: true, ignoreTtl: true, budgetMs: 0 });
+      assert.ok(r.eligible >= rows.length, `expected the ${rows.length} test rows to be eligible, got ${r.eligible}`);
+      assert.strictEqual(r.checked, 0, 'a spent budget must not start any check');
+    } finally {
+      globalThis.fetch = realFetch;
+      for (const row of rows) await _deleteInternshipForTest(row.id);
+    }
+  });
+}
+
 // ==============================================================
 // Run and report
 // ==============================================================
@@ -1693,6 +1734,7 @@ async function runWatchdogTests(): Promise<void> {
 (async () => {
   await runWatchdogTests();
   await runWorkdayPagingTests();
+  await runLinkedInBudgetTests();
   await runDedupTests();
   await runArchiveTests();
   await runApplicationTrackingTests();
