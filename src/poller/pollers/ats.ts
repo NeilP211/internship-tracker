@@ -191,6 +191,11 @@ export async function pollWorkday(
     ? `${wdInstance}.myworkdaysite.com`
     : `${tenant}.${wdInstance}.myworkdayjobs.com`;
   const url = `https://${baseHost}/wday/cxs/${tenant}/${board}/jobs`;
+  // Public job pages live under the board (and /recruiting/{slug} on
+  // myworkdaysite.com); a bare {host}{externalPath} link answers 404.
+  const jobPageBase = isSiteVariant
+    ? `https://${baseHost}/recruiting/${tenant}/${board}`
+    : `https://${baseHost}/${board}`;
   const wdHeaders = {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
@@ -251,7 +256,7 @@ export async function pollWorkday(
       title: j.title || '',
       company,
       location,
-      link: `https://${baseHost}${j.externalPath}`,
+      link: `${jobPageBase}${j.externalPath}`,
       source: 'Workday',
       seenAt: now,
       description: descriptions.get(j.externalPath),
@@ -513,7 +518,7 @@ async function pollWorkdayPlaywright(
           title: j.title || '',
           company,
           location,
-          link: `https://${baseHost}${j.externalPath}`,
+          link: `${boardUrl}${j.externalPath}`,
           source: 'Workday',
           seenAt: now,
           description: descriptions.get(j.externalPath),

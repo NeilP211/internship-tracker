@@ -614,6 +614,36 @@ async function runWorkdayPagingTests(): Promise<void> {
       (axios as any).get = realGet;
     }
   });
+
+  // WHY: a Workday job page only resolves under its board (and, on
+  // myworkdaysite.com, under /recruiting/{tenant}). Links built from the bare
+  // externalPath answered 404, so every Workday "Apply" link was dead and the
+  // daily link sweep archived the rows.
+  await testAsync('pollWorkday links each posting through its board', async () => {
+    const realPost = axios.post;
+    const realGet = axios.get;
+    (axios as any).post = async () => ({ data: { total: 1, jobPostings: [
+      { title: 'Software Engineer Intern', externalPath: '/job/Austin/Software-Engineer-Intern_R1', locationsText: 'Austin, TX' },
+    ] } });
+    (axios as any).get = async () => ({ data: {} });
+    try {
+      const facets = { workerSubType: ['intern-bucket'] };
+      const now = '2026-12-19T00:00:00.000Z';
+      const jobs = await pollWorkday(
+        { ats: 'workday', slug: 'acme', board: 'Careers', wdInstance: 'wd1', wdInternFacets: facets },
+        now,
+      );
+      assert.strictEqual(jobs[0].link, 'https://acme.wd1.myworkdayjobs.com/Careers/job/Austin/Software-Engineer-Intern_R1');
+      const site = await pollWorkday(
+        { ats: 'workday', slug: 'acme', board: 'External', wdInstance: 'wd5', wdDomain: 'myworkdaysite.com', wdInternFacets: facets },
+        now,
+      );
+      assert.strictEqual(site[0].link, 'https://wd5.myworkdaysite.com/recruiting/acme/External/job/Austin/Software-Engineer-Intern_R1');
+    } finally {
+      (axios as any).post = realPost;
+      (axios as any).get = realGet;
+    }
+  });
 }
 
 // ==============================================================
