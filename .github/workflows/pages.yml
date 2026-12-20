@@ -38,7 +38,10 @@ jobs:
     timeout-minutes: 115
     services:
       postgres:
-        image: postgres:16
+        # The same official image (identical digest) from its ECR Public
+        # mirror: runs 30257056235 and 49905605551 died before any step
+        # because the Docker Hub pull failed.
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
