@@ -1,0 +1,35 @@
+{
+  "polledAt": "2027-01-02T06:42:08.839Z",
+  "sourceCounts": {
+    "SimplifyJobs": 1468,
+    "YC WaaS": 17,
+    "Linkedin": 27,
+    "Greenhouse": 773,
+    "Ashby": 666,
+    "Lever": 448,
+    "Workday": 696,
+    "SmartRecruiters": 202,
+    "Rippling": 55,
+    "Workable": 33
+  },
+  "netNewBySource": {
+    "SimplifyJobs": 2,
+    "YC WaaS": 1,
+    "Linkedin": 1,
+    "Greenhouse": 1,
+    "Ashby": 1,
+    "Lever": 1,
+    "Workday": 20,
+    "SmartRecruiters": 2,
+    "Rippling": 1,
+    "Workable": 1
+  },
+  "exclusionCounts": {
+    "non-us": 900,
+    "phd-required": 109,
+    "closed": 0,
+    "non-swe": 1519,
+    "not-intern": 56,
+    "expired-season": 6
+  }
+}
